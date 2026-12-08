@@ -1,6 +1,16 @@
 package cl.tiendavalo.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import java.time.YearMonth
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -169,6 +179,9 @@ fun OfferCard(offer: OfferView) {
     }
 }
 
+private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.forLanguageTag("es-CL"))
+private val weekDays = listOf("L", "M", "M", "J", "V", "S", "D")
+
 @Composable
 fun HistoryScreen(vm: StoreViewModel, onOpen: (String) -> Unit) {
     val days by vm.history.collectAsState()
@@ -181,12 +194,142 @@ fun HistoryScreen(vm: StoreViewModel, onOpen: (String) -> Unit) {
         }
         return
     }
+
+    val byDate = remember(days) { days.associateBy { LocalDate.parse(it.date) } }
+    val firstMonth = remember(days) { YearMonth.from(byDate.keys.min()) }
+    val lastMonth = remember(days) { maxOf(YearMonth.from(byDate.keys.max()), YearMonth.now()) }
+    // Mes que se está viendo, guardado como texto para sobrevivir a la rotación.
+    var monthText by rememberSaveable { mutableStateOf(YearMonth.from(byDate.keys.max()).toString()) }
+    val month = YearMonth.parse(monthText)
+    val monthDays = days.filter { YearMonth.from(LocalDate.parse(it.date)) == month }
+
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(days, key = { it.date }) { DayRow(it) { onOpen(it.date) } }
+        item {
+            CalendarCard(
+                month = month,
+                saved = byDate.keys,
+                canPrev = month > firstMonth,
+                canNext = month < lastMonth,
+                onPrev = { monthText = month.minusMonths(1).toString() },
+                onNext = { monthText = month.plusMonths(1).toString() },
+                onOpen = { onOpen(it.toString()) },
+            )
+        }
+        item {
+            Text(
+                when (monthDays.size) {
+                    0 -> "No hay tiendas guardadas este mes."
+                    1 -> "1 tienda guardada este mes"
+                    else -> "${monthDays.size} tiendas guardadas este mes"
+                },
+                color = Gris,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        items(monthDays, key = { it.date }) { DayRow(it) { onOpen(it.date) } }
+    }
+}
+
+@Composable
+private fun CalendarCard(
+    month: YearMonth,
+    saved: Set<LocalDate>,
+    canPrev: Boolean,
+    canNext: Boolean,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onOpen: (LocalDate) -> Unit,
+) {
+    val today = LocalDate.now()
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Tarjeta),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onPrev, enabled = canPrev) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Mes anterior")
+                }
+                Text(
+                    month.format(monthFormat).replaceFirstChar { it.uppercase() },
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onNext, enabled = canNext) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Mes siguiente")
+                }
+            }
+            Row(Modifier.fillMaxWidth()) {
+                weekDays.forEach {
+                    Text(
+                        it,
+                        color = Gris,
+                        style = MaterialTheme.typography.labelSmall,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f).padding(vertical = 4.dp),
+                    )
+                }
+            }
+            // Semana de lunes a domingo: espacios vacíos antes del día 1.
+            val offset = month.atDay(1).dayOfWeek.value - 1
+            val cells = offset + month.lengthOfMonth()
+            val rows = (cells + 6) / 7
+            for (r in 0 until rows) {
+                Row(Modifier.fillMaxWidth()) {
+                    for (c in 0 until 7) {
+                        val dayNum = r * 7 + c - offset + 1
+                        Box(Modifier.weight(1f).aspectRatio(1f).padding(3.dp), contentAlignment = Alignment.Center) {
+                            if (dayNum in 1..month.lengthOfMonth()) {
+                                val date = month.atDay(dayNum)
+                                DayCell(
+                                    day = dayNum,
+                                    isSaved = date in saved,
+                                    isToday = date == today,
+                                    onClick = { onOpen(date) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(10.dp).background(Rojo, CircleShape))
+                Text(
+                    "  Día con tienda guardada (toca para verla)",
+                    color = Gris,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayCell(day: Int, isSaved: Boolean, isToday: Boolean, onClick: () -> Unit) {
+    val shape = CircleShape
+    var mod = Modifier.fillMaxSize()
+    mod = when {
+        isSaved -> mod.background(Rojo, shape).clickable(onClick = onClick)
+        isToday -> mod.border(1.dp, Gris, shape)
+        else -> mod
+    }
+    if (isSaved && isToday) mod = mod.border(2.dp, Crema, shape)
+    Box(mod, contentAlignment = Alignment.Center) {
+        Text(
+            day.toString(),
+            color = if (isSaved) Color.White else Gris.copy(alpha = 0.7f),
+            fontWeight = if (isSaved) FontWeight.Bold else FontWeight.Normal,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
