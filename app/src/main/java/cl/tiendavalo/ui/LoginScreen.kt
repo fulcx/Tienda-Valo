@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,7 +46,7 @@ fun LoginScreen(onLoggedIn: (cookies: String) -> Unit) {
     var showWeb by rememberSaveable { mutableStateOf(false) }
     if (!showWeb) {
         Column(
-            Modifier.fillMaxSize().padding(32.dp),
+            Modifier.fillMaxSize().systemBarsPadding().padding(32.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -80,7 +81,7 @@ private fun RiotWebLogin(onLoggedIn: (String) -> Unit) {
     var lastError by remember { mutableStateOf<String?>(null) }
     var webView by remember { mutableStateOf<WebView?>(null) }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().systemBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -130,10 +131,8 @@ private fun RiotWebLogin(onLoggedIn: (String) -> Unit) {
 
                     webChromeClient = object : WebChromeClient() {
                         override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                            // Solo al registro: la página de Riot genera avisos propios que no impiden el login.
                             Log.d("TiendaValoLogin", "${message.messageLevel()}: ${message.message()}")
-                            if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-                                lastError = "Error en la página: " + message.message().take(160)
-                            }
                             return true
                         }
                     }
