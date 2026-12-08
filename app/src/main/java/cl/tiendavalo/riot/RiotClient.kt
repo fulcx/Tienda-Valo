@@ -39,7 +39,7 @@ class RiotClient(
             .post(EMPTY_JSON)
             .build()
         http.newCall(req).execute().use { r ->
-            if (r.code == 400 || r.code == 401) throw SessionExpiredException()
+            if (r.code == 400 || r.code == 401 || r.code == 403) throw SessionExpiredException()
             parseStorefront(r.bodyOrThrow())
         }
     }
@@ -56,6 +56,9 @@ class RiotClient(
         http.newBuilder().followRedirects(false).followSslRedirects(false).build()
             .newCall(req).execute().use { r ->
                 val location = r.header("Location").orEmpty()
+                // Solo un redirect sin token (vuelve al login) significa sesión caducada.
+                // Cualquier otra respuesta (403 de Cloudflare, 429, 5xx) es un problema temporal.
+                if (r.code !in 300..399) throw IOException("Riot respondió HTTP ${r.code} al renovar la sesión")
                 val tokens = parseTokens(location) ?: throw SessionExpiredException()
                 // Riot rota algunas cookies (por ejemplo ssid): guardamos la versión nueva.
                 val updated = mergeCookies(cookies, r.headers("Set-Cookie"))

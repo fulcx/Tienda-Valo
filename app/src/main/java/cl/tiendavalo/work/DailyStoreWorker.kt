@@ -13,9 +13,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import cl.tiendavalo.MainActivity
@@ -35,7 +35,7 @@ class DailyStoreWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val repo = StoreRepository(applicationContext)
         if (!repo.vault.hasSession()) return Result.success()
 
-        return when (val r = repo.refresh()) {
+        val result = when (val r = repo.refresh()) {
             is RefreshResult.Ok -> {
                 if (r.isNew) {
                     val names = repo.observeOffers(r.date.toString()).first()
@@ -55,28 +55,40 @@ class DailyStoreWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 }
                 Result.success()
             }
-            is RefreshResult.Failed -> if (runAttemptCount < 3) Result.retry() else Result.success()
+            is RefreshResult.Failed -> if (runAttemptCount < 3) return Result.retry() else Result.success()
         }
+        // Al terminar (no al reintentar), dejar programada la revisión de mañana.
+        schedule(applicationContext, afterRun = true)
+        return result
     }
 
     companion object {
-        private const val WORK_NAME = "tienda_diaria"
+        private const val WORK_NAME = "tienda_diaria_v2"
+        /** Nombre del trabajo periódico de la primera versión, que ya no se usa. */
+        private const val OLD_WORK_NAME = "tienda_diaria"
         private const val ID_STORE = 1
         private const val ID_SESSION = 2
 
-        /** Programa la revisión diaria a las ~00:15 UTC (21:15 en Chile en verano). No reprograma si ya existe. */
-        fun schedule(context: Context) {
+        /**
+         * Programa la próxima revisión para las 00:15 UTC siguientes (21:15 en Chile en verano).
+         * Se usa trabajo de una sola vez encadenado, porque un trabajo periódico de 24 h se va atrasando
+         * y terminaría saltándose días.
+         * - Al abrir la app o iniciar sesión: KEEP (no toca una revisión ya programada).
+         * - Al terminar una revisión: APPEND_OR_REPLACE (la siguiente queda en cola detrás de la actual).
+         */
+        fun schedule(context: Context, afterRun: Boolean = false) {
             val now = ZonedDateTime.now(ZoneOffset.UTC)
             var next = now.toLocalDate().atTime(0, 15).atZone(ZoneOffset.UTC)
-            if (!next.isAfter(now)) next = next.plusDays(1)
+            if (!next.isAfter(now.plusMinutes(5))) next = next.plusDays(1)
             val delay = Duration.between(now, next).toMinutes()
 
-            val request = PeriodicWorkRequestBuilder<DailyStoreWorker>(24, TimeUnit.HOURS)
+            val request = OneTimeWorkRequestBuilder<DailyStoreWorker>()
                 .setInitialDelay(delay, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
-            WorkManager.getInstance(context)
-                .enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+            WorkManager.getInstance(context).cancelUniqueWork(OLD_WORK_NAME)
+            val policy = if (afterRun) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, policy, request)
         }
 
         fun cancel(context: Context) {

@@ -55,5 +55,7 @@ fun parseStorefront(body: String): Storefront {
         )
     }
     val remaining = panel["SingleItemOffersRemainingDurationInSeconds"]?.jsonPrimitive?.long ?: 0L
+    // Sin duración no se puede saber de qué día es la tienda: mejor fallar que sobrescribir otro día.
+    require(remaining > 0) { "La tienda no trae la duración restante" }
     return Storefront(offers, remaining)
 }

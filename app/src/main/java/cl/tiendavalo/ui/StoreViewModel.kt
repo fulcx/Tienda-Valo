@@ -14,7 +14,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -42,7 +44,9 @@ class StoreViewModel(app: Application) : AndroidViewModel(app) {
     val today: StateFlow<TodayState> = _today.asStateFlow()
 
     val todayOffers: StateFlow<List<OfferView>> = _today
-        .flatMapLatest { s -> s.shownDate?.let { repo.observeOffers(it) } ?: emptyFlow() }
+        .map { it.shownDate }
+        .distinctUntilChanged()
+        .flatMapLatest { d -> d?.let { repo.observeOffers(it) } ?: flowOf(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val history: StateFlow<List<DaySummary>> = repo.observeHistory()
@@ -51,10 +55,16 @@ class StoreViewModel(app: Application) : AndroidViewModel(app) {
     fun offersFor(date: String): Flow<List<OfferView>> = repo.observeOffers(date)
 
     init {
-        if (_loggedIn.value) refresh()
+        if (_loggedIn.value) {
+            DailyStoreWorker.schedule(app)
+            refresh()
+        }
     }
 
     fun onLoggedIn(cookies: String) {
+        // Puede ser otra cuenta: olvidar PUUID y servidor de la sesión anterior.
+        repo.vault.puuid = null
+        repo.vault.shard = null
         repo.vault.save(cookies)
         repo.vault.sessionExpiredNotified = false
         _loggedIn.value = true
@@ -64,10 +74,12 @@ class StoreViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh() {
         if (_today.value.loading) return
+        _today.value = _today.value.copy(loading = true, notice = null)
         viewModelScope.launch {
             // Mientras carga, mostrar la última tienda guardada para no dejar la pantalla vacía.
-            val current = _today.value
-            _today.value = current.copy(loading = true, notice = null, shownDate = current.shownDate ?: repo.latestDate())
+            if (_today.value.shownDate == null) {
+                _today.value = _today.value.copy(shownDate = repo.latestDate())
+            }
             val result = repo.refresh()
             val latest = repo.latestDate()
             _today.value = when (result) {
