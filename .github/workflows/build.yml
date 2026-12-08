@@ -61,4 +61,4 @@ jobs:
         run: |
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest TiendaValo.apk --title "Tienda Valo (última versión)" \
-            --notes "Compilado desde ${GITHUB_SHA::7}"
+            --notes "Compilado desde ${GITHUB_SHA::7}. Firma: $([ "$SIGNED" = "1" ] && echo "fija (release)" || echo "temporal (debug)")"
