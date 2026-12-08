@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icono original: una etiqueta de precio estilizada (no usa logos de Riot). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF4655"
+        android:pathData="M34,38 L58,38 L76,56 L58,74 L34,74 Z" />
+    <path
+        android:fillColor="#0F1923"
+        android:pathData="M42,52 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <path
+        android:fillColor="#ECE8E1"
+        android:pathData="M50,62 L66,62 L66,66 L50,66 Z" />
+</vector>
